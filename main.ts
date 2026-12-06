@@ -1,48 +1,48 @@
-import { mkdirSync, writeFileSync, existsSync, statSync } from "node:fs";
-import { dirname, join, resolve, isAbsolute } from "node:path";
+import { existsSync, mkdirSync, statSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-// Locked entry text: written byte-identical on every run.
+const scriptDir = dirname(fileURLToPath(import.meta.url));
+void scriptDir;
+
 const ENTRY_TEXT =
   "Any agent that cannot read the failing test output itself is a text editor with a search bar, not a coder.";
 
-const scriptDir = dirname(fileURLToPath(import.meta.url));
-
-// Resolve a candidate path: absolute paths verbatim, relative ones against the
-// current working directory (never against the script directory).
-function resolveCandidate(raw: string): string {
-  return isAbsolute(raw) ? resolve(raw) : resolve(process.cwd(), raw);
+function resolveArgPath(arg: string): string {
+  const candidate = resolve(process.cwd(), arg);
+  if (existsSync(candidate) && statSync(candidate).isDirectory()) {
+    return join(candidate, "entry.txt");
+  }
+  return candidate;
 }
 
 function resolveOutputPath(): string {
-  const outDir = process.env.MAKEFUN_OUTPUT_DIR;
-  if (outDir) {
-    return join(resolveCandidate(outDir), "entry.txt");
+  const makefunDir = process.env.MAKEFUN_OUTPUT_DIR;
+  if (makefunDir) {
+    return resolve(process.cwd(), makefunDir, "entry.txt");
   }
 
-  const outPath = process.env.OUTPUT_PATH;
-  if (outPath) {
-    return resolveCandidate(outPath);
+  const outputPath = process.env.OUTPUT_PATH;
+  if (outputPath) {
+    return resolve(process.cwd(), outputPath);
   }
 
   const arg = process.argv[2];
   if (arg) {
-    const candidate = resolveCandidate(arg);
-    if (existsSync(candidate) && statSync(candidate).isDirectory()) {
-      return join(candidate, "entry.txt");
-    }
-    return candidate;
+    return resolveArgPath(arg);
   }
 
   return "/output/entry.txt";
 }
 
+function ensureOutputDir(outputPath: string): void {
+  mkdirSync(dirname(outputPath), { recursive: true });
+}
+
 function main(): void {
-  void scriptDir;
-  const target = resolveOutputPath();
-  mkdirSync(dirname(target), { recursive: true });
-  writeFileSync(target, ENTRY_TEXT, "utf8");
+  const outputPath = resolveOutputPath();
+  ensureOutputDir(outputPath);
+  writeFileSync(outputPath, ENTRY_TEXT, "utf8");
 }
 
 main();
-process.exit(0);
